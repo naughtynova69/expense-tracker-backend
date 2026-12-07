@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -9,6 +11,9 @@ import goalRoutes from "./routes/goal.routes.js";
 import budgetRoutes from "./routes/budget.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { HttpError } from "./utils/httpError.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const viewsDir = path.join(__dirname, "views");
 
 const app = express();
 
@@ -28,12 +33,28 @@ app.use(
 );
 app.use(express.json({ limit: "100kb" }));
 
-app.get("/", (_req, res) => {
-  res.status(200).json({
+app.get("/", (req, res) => {
+  if (req.accepts(["html", "json"]) === "html") {
+    return res.sendFile(path.join(viewsDir, "explorer.html"));
+  }
+  return res.status(200).json({
     service: "expense-tracker-api",
     status: "ok",
-    docs: "/api/health",
+    docs: "/docs",
+    health: "/api/health",
   });
+});
+
+app.get("/docs", (_req, res) => {
+  res.sendFile(path.join(viewsDir, "explorer.html"));
+});
+
+app.get("/explorer.css", (_req, res) => {
+  res.sendFile(path.join(viewsDir, "explorer.css"));
+});
+
+app.get("/explorer.js", (_req, res) => {
+  res.sendFile(path.join(viewsDir, "explorer.js"));
 });
 
 app.get("/api/health", async (_req, res, next) => {

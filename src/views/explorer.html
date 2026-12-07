@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ledgerly API — Backend Architecture & Interactive Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236D4AFF'/%3E%3Cstop offset='100%25' stop-color='%23A78BFA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='white' font-family='sans-serif' font-size='16' font-weight='700'%3E%E2%82%B9%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/explorer.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <!-- Hero Header -->
+    <header class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="brand-badge">₹</div>
+          <div>
+            <h1>Ledgerly REST API</h1>
+            <p class="subtitle">Node.js · Express · Neon PostgreSQL · Parameterized SQL · JWT</p>
+          </div>
+        </div>
+        <div class="hero-links">
+          <a class="hero-link" href="https://expense-tracker-frontend-three-taupe.vercel.app" target="_blank" rel="noreferrer">Open Live Frontend ↗</a>
+          <a class="hero-link" href="https://github.com/naughtynova69/expense-tracker-backend" target="_blank" rel="noreferrer">Backend Repo ↗</a>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <div class="status-pill" id="health-pill">
+          <span class="dot dot-loading" id="health-dot"></span>
+          <span id="health-text">Checking PostgreSQL connection...</span>
+        </div>
+        <button type="button" class="btn-glass" id="btn-recheck">Re-check /api/health</button>
+        <div class="meta-chips">
+          <span class="chip">Base: <code id="base-url-label"></code></span>
+          <span class="chip">Auth: <code>Bearer JWT</code></span>
+          <span class="chip">Validation: <code>Zod</code></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="main-tabs" role="tablist" aria-label="Backend UI sections">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="explorer">
+        Interactive API Explorer
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="schema">
+        PostgreSQL Schema &amp; Indexes
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="architecture">
+        Request Flow &amp; Security
+      </button>
+    </nav>
+
+    <!-- TAB 1: INTERACTIVE API EXPLORER -->
+    <section id="panel-explorer" class="tab-panel active">
+      <!-- Auth Bar -->
+      <div class="card auth-bar">
+        <div class="auth-bar-head">
+          <div>
+            <h2>JWT Session for Live Testing</h2>
+            <p class="muted">Log in or sign up here to automatically attach <code>Authorization: Bearer &lt;token&gt;</code> to every protected endpoint below.</p>
+          </div>
+          <div class="auth-status-badge" id="auth-status">Not authenticated</div>
+        </div>
+
+        <div class="auth-controls">
+          <input type="text" id="auth-name" placeholder="Name (signup only)" autocomplete="name" />
+          <input type="email" id="auth-email" placeholder="Email (e.g. demo@example.com)" autocomplete="email" />
+          <input type="password" id="auth-password" placeholder="Password (min 8 chars)" autocomplete="current-password" />
+          <div class="auth-actions">
+            <button type="button" class="btn btn-primary" id="btn-login">Log In</button>
+            <button type="button" class="btn btn-secondary" id="btn-signup">Sign Up</button>
+            <button type="button" class="btn btn-ghost" id="btn-clear-token">Clear Token</button>
+          </div>
+        </div>
+        <div class="auth-feedback" id="auth-feedback" aria-live="polite"></div>
+      </div>
+
+      <!-- Endpoint Groups Container (populated by explorer.js) -->
+      <div id="endpoints-root"></div>
+    </section>
+
+    <!-- TAB 2: POSTGRESQL SCHEMA & INDEXES -->
+    <section id="panel-schema" class="tab-panel">
+      <div class="card intro-card">
+        <h2>Relational Database Design (Neon PostgreSQL)</h2>
+        <p class="muted">
+          This backend intentionally uses raw parameterized SQL via <code>pg.Pool</code> instead of an ORM so every constraint, foreign key, aggregation, and B-tree index is explicit and transparent.
+        </p>
+      </div>
+
+      <div class="schema-grid">
+        <article class="card table-card">
+          <div class="table-card-head">
+            <h3><code>users</code></h3>
+            <span class="tag tag-purple">Parent Table</span>
+          </div>
+          <ul class="col-list">
+            <li><span class="col-name">id</span><span class="col-type">SERIAL PRIMARY KEY</span></li>
+            <li><span class="col-name">name</span><span class="col-type">VARCHAR(100) NOT NULL</span></li>
+            <li><span class="col-name">email</span><span class="col-type">VARCHAR(255) NOT NULL UNIQUE</span></li>
+            <li><span class="col-name">password_hash</span><span class="col-type">TEXT NOT NULL (bcrypt, 10 rounds)</span></li>
+            <li><span class="col-name">created_at</span><span class="col-type">TIMESTAMPTZ DEFAULT NOW()</span></li>
+          </ul>
+          <p class="why-note"><strong>Why:</strong> <code>UNIQUE(email)</code> prevents duplicate accounts at the database level even under concurrent signups (mapped to HTTP <code>409 Conflict</code>).</p>
+        </article>
+
+        <article class="card table-card">
+          <div class="table-card-head">
+            <h3><code>expenses</code></h3>
+            <span class="tag tag-blue">FK → users(id)</span>
+          </div>
+          <ul class="col-list">
+            <li><span class="col-name">id</span><span class="col-type">SERIAL PRIMARY KEY</span></li>
+            <li><span class="col-name">user_id</span><span class="col-type">INT REFERENCES users(id) ON DELETE CASCADE</span></li>
+            <li><span class="col-name">title</span><span class="col-type">VARCHAR(140) NOT NULL</span></li>
+            <li><span class="col-name">amount</span><span class="col-type">NUMERIC(10, 2) CHECK (amount &gt; 0)</span></li>
+            <li><span class="col-name">category</span><span class="col-type">VARCHAR(40) NOT NULL</span></li>
+            <li><span class="col-name">type</span><span class="col-type">VARCHAR(10) CHECK IN ('expense','income')</span></li>
+            <li><span class="col-name">expense_date</span><span class="col-type">DATE NOT NULL</span></li>
+            <li><span class="col-name">notes</span><span class="col-type">TEXT DEFAULT ''</span></li>
+          </ul>
+          <p class="why-note"><strong>Why:</strong> <code>NUMERIC(10,2)</code> prevents binary float rounding bugs on currency (<code>0.1 + 0.2</code>), and <code>CHECK (amount &gt; 0)</code> protects integrity inside Postgres itself.</p>
+        </article>
+
+        <article class="card table-card">
+          <div class="table-card-head">
+            <h3><code>goals</code></h3>
+            <span class="tag tag-green">FK → users(id)</span>
+          </div>
+          <ul class="col-list">
+            <li><span class="col-name">id</span><span class="col-type">SERIAL PRIMARY KEY</span></li>
+            <li><span class="col-name">user_id</span><span class="col-type">INT REFERENCES users(id) ON DELETE CASCADE</span></li>
+            <li><span class="col-name">title</span><span class="col-type">VARCHAR(120) NOT NULL</span></li>
+            <li><span class="col-name">target_amount</span><span class="col-type">NUMERIC(10, 2) CHECK (&gt; 0)</span></li>
+            <li><span class="col-name">current_amount</span><span class="col-type">NUMERIC(10, 2) CHECK (&gt;= 0)</span></li>
+            <li><span class="col-name">target_date</span><span class="col-type">DATE (nullable)</span></li>
+            <li><span class="col-name">icon</span><span class="col-type">VARCHAR(32) DEFAULT 'target'</span></li>
+          </ul>
+          <p class="why-note"><strong>Why:</strong> Powers the Plan tab's savings goals with strict non-negative saved amounts and automatic cascade cleanup if a user is deleted.</p>
+        </article>
+
+        <article class="card table-card">
+          <div class="table-card-head">
+            <h3><code>budgets</code></h3>
+            <span class="tag tag-orange">UNIQUE(user_id, category)</span>
+          </div>
+          <ul class="col-list">
+            <li><span class="col-name">id</span><span class="col-type">SERIAL PRIMARY KEY</span></li>
+            <li><span class="col-name">user_id</span><span class="col-type">INT REFERENCES users(id) ON DELETE CASCADE</span></li>
+            <li><span class="col-name">category</span><span class="col-type">VARCHAR(40) NOT NULL</span></li>
+            <li><span class="col-name">limit_amount</span><span class="col-type">NUMERIC(10, 2) CHECK (&gt; 0)</span></li>
+            <li><span class="col-name">created_at / updated_at</span><span class="col-type">TIMESTAMPTZ</span></li>
+          </ul>
+          <p class="why-note"><strong>Why:</strong> <code>UNIQUE(user_id, category)</code> enables atomic <code>INSERT ... ON CONFLICT DO UPDATE</code> upserts, and <code>GET /api/budgets</code> joins live monthly spend from <code>expenses</code>.</p>
+        </article>
+      </div>
+
+      <div class="card">
+        <h2>Composite B-Tree Indexes &amp; Query Optimization</h2>
+        <div class="index-grid">
+          <div class="index-item">
+            <code>idx_expenses_user_date (user_id, expense_date DESC)</code>
+            <p>Used by newest-first listings and monthly summaries via sargable half-open ranges: <code>expense_date &gt;= $2::date AND expense_date &lt; ($2::date + INTERVAL '1 month')</code> (avoids index-breaking <code>EXTRACT()</code> calls).</p>
+          </div>
+          <div class="index-item">
+            <code>idx_expenses_user_category (user_id, category)</code>
+            <p>Accelerates category filtering and <code>GROUP BY category</code> totals for each user's slice without sequential scans.</p>
+          </div>
+          <div class="index-item">
+            <code>idx_expenses_user_type_date (user_id, type, expense_date DESC)</code>
+            <p>Powers fast <code>Expenses</code> vs <code>Income</code> tab filtering and month-over-month delta comparisons.</p>
+          </div>
+          <div class="index-item">
+            <code>idx_goals_user (user_id)</code>
+            <p>Direct O(log n) lookup for user-scoped savings goals.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REQUEST FLOW & SECURITY -->
+    <section id="panel-architecture" class="tab-panel">
+      <div class="card">
+        <h2>Inside a Live API Request (End-to-End Pipeline)</h2>
+        <div class="pipeline">
+          <div class="pipe-step">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Vercel React Client</strong>
+              <p>Sends JSON + <code>Authorization: Bearer &lt;jwt&gt;</code> to <code>VITE_API_URL</code>.</p>
+            </div>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Helmet &amp; Explicit CORS Allowlist</strong>
+              <p>Rejects unknown browser origins (<code>403</code>) while permitting your Vercel origin cleanly.</p>
+            </div>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">3</span>
+            <div>
+              <strong>JWT Middleware (<code>requireAuth</code>)</strong>
+              <p>Verifies HMAC signature &amp; expiry, extracting <code>req.user.id</code> from trusted token claims.</p>
+            </div>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">4</span>
+            <div>
+              <strong>Zod Schema Validation</strong>
+              <p>Validates real calendar dates, 2-decimal positive amounts, and allowed categories before SQL runs (<code>400</code> on failure).</p>
+            </div>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">5</span>
+            <div>
+              <strong>Multi-DB Pool + Parameterized SQL</strong>
+              <p>Routes reads to <code>readPool</code> and writes to <code>writePool</code> using <code>$1, $2</code> placeholders (zero SQL injection) and <code>WHERE id = $1 AND user_id = $2</code> (zero IDOR).</p>
+            </div>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">6</span>
+            <div>
+              <strong>Centralized Error Handler</strong>
+              <p>Translates Postgres codes (<code>23505 → 409</code>, <code>22P02/23514 → 400</code>) and hides stack traces in production.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>HTTP Status Codes Contract</h2>
+        <div class="status-grid">
+          <div class="status-box"><span class="code code-2xx">200 OK</span><p>Successful read, login, update, or delete.</p></div>
+          <div class="status-box"><span class="code code-2xx">201 Created</span><p>New user, transaction, goal, or budget persisted.</p></div>
+          <div class="status-box"><span class="code code-4xx">400 Bad Request</span><p>Zod validation error, malformed JSON, or invalid ID.</p></div>
+          <div class="status-box"><span class="code code-4xx">401 Unauthorized</span><p>Missing, invalid, or expired JWT / wrong credentials.</p></div>
+          <div class="status-box"><span class="code code-4xx">404 Not Found</span><p>Unknown route or record not owned by authenticated user.</p></div>
+          <div class="status-box"><span class="code code-4xx">409 Conflict</span><p>Duplicate unique value (e.g. email already registered).</p></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Ledgerly Backend API · Express + Neon PostgreSQL · Strict Helmet CSP enabled</span>
+    </footer>
+  </div>
+
+  <script src="/explorer.js" defer></script>
+</body>
+</html>
