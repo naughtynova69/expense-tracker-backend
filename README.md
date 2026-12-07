@@ -3,8 +3,9 @@
 REST API for the Full-Stack Expense Tracker built with **Node.js**, **Express**, and **PostgreSQL** (`pg` with parameterized SQL queries and connection pooling).
 
 ## Live Deployment
-- **Live API Base URL:** `https://<your-render-service>.onrender.com` *(update after Render deploy)*
-- **Health Check:** `GET /api/health`
+- **Live API Base URL:** https://expense-tracker-backend-6s18.onrender.com
+- **Health Check:** https://expense-tracker-backend-6s18.onrender.com/api/health
+- **Live Frontend URL:** https://expense-tracker-frontend-three-taupe.vercel.app
 - **Frontend Repository:** https://github.com/naughtynova69/expense-tracker-frontend
 
 ## Tech Stack
