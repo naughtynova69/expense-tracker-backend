@@ -17,10 +17,14 @@ REST API for the Full-Stack Expense Tracker built with **Node.js**, **Express**,
 ## Database Schema
 Defined in [src/db/schema.sql](src/db/schema.sql):
 - **`users`**: `id`, `name`, `email (UNIQUE)`, `password_hash`, `created_at`
-- **`expenses`**: `id`, `user_id (FK -> users.id ON DELETE CASCADE)`, `title`, `amount NUMERIC(10,2) CHECK (amount > 0)`, `category`, `expense_date`, `notes`, `created_at`, `updated_at`
+- **`expenses`**: `id`, `user_id (FK -> users.id ON DELETE CASCADE)`, `title`, `amount NUMERIC(10,2) CHECK (amount > 0)`, `type ('expense' | 'income', DEFAULT 'expense')`, `category`, `expense_date`, `notes`, `created_at`, `updated_at`
+- **`goals`**: `id`, `user_id (FK -> users.id ON DELETE CASCADE)`, `title`, `target_amount NUMERIC(10,2)`, `current_amount NUMERIC(10,2)`, `target_date DATE`, `icon`, `created_at`, `updated_at`
+- **`budgets`**: `id`, `user_id (FK -> users.id ON DELETE CASCADE)`, `category`, `limit_amount NUMERIC(10,2)`, `created_at`, `updated_at`, `UNIQUE (user_id, category)`
 - **Indexes**:
   - `idx_expenses_user_date (user_id, expense_date DESC)` — index-backed monthly range queries & newest-first listing
   - `idx_expenses_user_category (user_id, category)` — fast category filtering & summaries
+  - `idx_expenses_user_type_date (user_id, type, expense_date DESC)` — income vs. expense filtering & monthly summary deltas
+  - `idx_goals_user (user_id)` — fast per-user goal retrieval
 
 ## Local Setup
 
@@ -50,7 +54,7 @@ npm run dev
 
 ## API Endpoints
 
-All `/api/expenses/*` endpoints and `/api/auth/me` require the header:
+All `/api/expenses/*`, `/api/goals/*`, `/api/budgets/*`, and `/api/auth/me` endpoints require the header:
 `Authorization: Bearer <jwt_token>`
 
 | Method | Endpoint | Auth | Description | Status Codes |
@@ -59,22 +63,42 @@ All `/api/expenses/*` endpoints and `/api/auth/me` require the header:
 | `POST` | `/api/auth/signup` | No | Register a new user and return JWT | `201`, `400`, `409` |
 | `POST` | `/api/auth/login` | No | Authenticate user and return JWT | `200`, `400`, `401` |
 | `GET` | `/api/auth/me` | Yes | Return currently authenticated user | `200`, `401` |
-| `GET` | `/api/expenses` | Yes | List user's expenses (`?category=&month=YYYY-MM&search=`) | `200`, `400`, `401` |
-| `POST` | `/api/expenses` | Yes | Add a new expense | `201`, `400`, `401` |
-| `PUT` | `/api/expenses/:id` | Yes | Update an existing expense owned by user | `200`, `400`, `401`, `404` |
-| `DELETE` | `/api/expenses/:id` | Yes | Delete an expense owned by user | `200`, `400`, `401`, `404` |
-| `GET` | `/api/expenses/summary` | Yes | Monthly total & category breakdown (`?month=YYYY-MM`) | `200`, `400`, `401` |
+| `GET` | `/api/expenses` | Yes | List transactions (`?type=expense\|income&category=&month=YYYY-MM&search=`) | `200`, `400`, `401` |
+| `POST` | `/api/expenses` | Yes | Add an expense or income (`type`: `"expense"` \| `"income"`, default `"expense"`) | `201`, `400`, `401` |
+| `PUT` | `/api/expenses/:id` | Yes | Update a transaction owned by user | `200`, `400`, `401`, `404` |
+| `DELETE` | `/api/expenses/:id` | Yes | Delete a transaction owned by user | `200`, `400`, `401`, `404` |
+| `GET` | `/api/expenses/summary` | Yes | Monthly totals, cumulative balance, net deltas & category breakdowns (`?month=YYYY-MM`) | `200`, `400`, `401` |
+| `GET` | `/api/goals` | Yes | List user's savings goals | `200`, `401` |
+| `POST` | `/api/goals` | Yes | Create a savings goal (`title`, `target_amount`, `current_amount`, `target_date`, `icon`) | `201`, `400`, `401` |
+| `PUT` | `/api/goals/:id` | Yes | Update a savings goal (e.g. add funds or edit target) | `200`, `400`, `401`, `404` |
+| `DELETE` | `/api/goals/:id` | Yes | Delete a savings goal | `200`, `400`, `401`, `404` |
+| `GET` | `/api/budgets` | Yes | List monthly category budgets joined with live `spent_amount` (`?month=YYYY-MM`) | `200`, `400`, `401` |
+| `POST` | `/api/budgets` | Yes | Create or upsert a category budget (`category`, `limit_amount`) | `201`, `400`, `401` |
+| `PUT` | `/api/budgets/:id` | Yes | Update a category budget | `200`, `400`, `401`, `404`, `409` |
+| `DELETE` | `/api/budgets/:id` | Yes | Delete a category budget | `200`, `400`, `401`, `404` |
 
 ### Sample Request (`POST /api/expenses`)
 ```json
 {
   "title": "Lunch Thali",
   "amount": 240.00,
+  "type": "expense",
   "category": "Food",
   "expense_date": "2026-12-07",
   "notes": "Campus canteen"
 }
 ```
+
+## Testing & CI
+- **Unit schema tests (no DB required):**
+  ```bash
+  npm run test:unit
+  ```
+- **API & PostgreSQL integration tests** (`node:test` + `node:assert/strict` covering auth, expense/income CRUD, monthly summaries + `deltaPct`, goals, budgets with live `spent_amount`, validation `400`s, IDOR `404` isolation, and automatic cleanup):
+  ```bash
+  npm test
+  ```
+- **GitHub Actions CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): Runs on push/PR to `main` with Node 22 (`npm ci`, `node --check` across `src/`, `npm run test:unit`, and gated `npm run db:migrate && npm test` when `DATABASE_URL` secret is configured).
 
 ## Deploying on Render
 1. Push this repo to GitHub.

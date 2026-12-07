@@ -5,6 +5,8 @@ import { env } from "./config/env.js";
 import { query } from "./db/pool.js";
 import authRoutes from "./routes/auth.routes.js";
 import expenseRoutes from "./routes/expense.routes.js";
+import goalRoutes from "./routes/goal.routes.js";
+import budgetRoutes from "./routes/budget.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { HttpError } from "./utils/httpError.js";
 
@@ -45,6 +47,8 @@ app.get("/api/health", async (_req, res, next) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/expenses", expenseRoutes);
+app.use("/api/goals", goalRoutes);
+app.use("/api/budgets", budgetRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

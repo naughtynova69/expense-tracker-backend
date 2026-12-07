@@ -1,0 +1,46 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Syntax, Schema & API Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check all source files
+        run: |
+          find src -type f -name "*.js" -print0 | xargs -0 -n1 node --check
+
+      - name: Run schema & unit validation tests
+        run: npm run test:unit
+
+      - name: Run API integration tests (when DATABASE_URL secret is configured)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          NODE_ENV: test
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            export JWT_SECRET="${JWT_SECRET:-ci-ephemeral-jwt-secret-key-for-tests}"
+            npm run db:migrate
+            npm test
+          else
+            echo "DATABASE_URL secret not configured; skipping live PostgreSQL integration tests."
+          fi
